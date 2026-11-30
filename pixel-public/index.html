@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Làng Mèo Pixel</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#1a2436; font-family:'Segoe UI',system-ui,sans-serif; color:#eef2ff; }
+  #game { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  /* ---------- đăng nhập ---------- */
+  #login { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:radial-gradient(1200px 700px at 50% 30%, #2b3f66, #141c2e); z-index:20; }
+  .card { width:min(92vw,360px); background:#1f2a44; border:2px solid #3d5282; border-radius:16px; padding:22px 20px; box-shadow:0 18px 50px rgba(0,0,0,.5); }
+  .card h1 { font-size:24px; text-align:center; margin-bottom:2px; }
+  .card p.sub { text-align:center; color:#9fb2d8; font-size:13px; margin-bottom:16px; }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .tabs button { flex:1; padding:9px; border-radius:10px; border:1px solid #3d5282; background:#27355a; color:#cdd9f5; font-size:15px; cursor:pointer; }
+  .tabs button.on { background:#4c7dd9; color:#fff; border-color:#4c7dd9; }
+  .card label { display:block; font-size:13px; color:#9fb2d8; margin:10px 0 4px; }
+  .card input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #3d5282; background:#141d33; color:#fff; font-size:16px; outline:none; }
+  .card input:focus { border-color:#4c7dd9; }
+  #authBtn { width:100%; margin-top:16px; padding:12px; border:none; border-radius:10px; background:#57a773; color:#fff; font-size:17px; font-weight:600; cursor:pointer; }
+  #authBtn:active { transform:scale(.98); }
+  #authErr { min-height:18px; margin-top:10px; color:#ff9c9c; font-size:13px; text-align:center; }
+  /* ---------- HUD ---------- */
+  #hud { position:absolute; top:10px; left:10px; z-index:5; background:rgba(16,22,38,.78); border:1px solid #3d5282; border-radius:12px; padding:8px 12px; min-width:190px; display:none; }
+  #hud .nm { font-weight:700; font-size:15px; }
+  #hud .lv { color:#ffd76a; font-size:12px; font-weight:700; }
+  .bar { height:9px; border-radius:5px; background:#0d1322; margin-top:5px; overflow:hidden; }
+  .bar > div { height:100%; transition:width .25s; }
+  #hpFill { background:#e5534b; } #xpFill { background:#57a773; }
+  .barTxt { font-size:11px; color:#cdd9f5; margin-top:2px; }
+  #hud .row { display:flex; gap:12px; font-size:13px; margin-top:5px; color:#ffe9a8; }
+  #online { position:absolute; top:10px; right:10px; z-index:5; background:rgba(16,22,38,.78); border:1px solid #3d5282; border-radius:12px; padding:8px 12px; font-size:13px; display:none; max-width:44vw; }
+  #online b { color:#8fd0ff; }
+  /* ---------- chat ---------- */
+  #chatBox { position:absolute; left:10px; bottom:10px; z-index:5; width:min(72vw,340px); display:none; }
+  #chatLog { max-height:128px; overflow-y:auto; font-size:13px; line-height:1.45; text-shadow:0 1px 2px #000; padding:4px 6px; }
+  #chatLog .sys { color:#9fb2d8; font-style:italic; }
+  #chatLog .who { color:#ffd76a; font-weight:600; }
+  #chatIn { width:100%; margin-top:4px; padding:9px 11px; border-radius:10px; border:1px solid #3d5282; background:rgba(16,22,38,.85); color:#fff; font-size:14px; outline:none; }
+  /* ---------- nút cửa hàng ---------- */
+  #shopBtn { position:absolute; right:12px; bottom:118px; z-index:6; display:none; padding:11px 14px; border:none; border-radius:12px; background:#b7791f; color:#fff; font-size:15px; font-weight:600; cursor:pointer; box-shadow:0 6px 16px rgba(0,0,0,.4); }
+  /* ---------- trận đấu ---------- */
+  #battle { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:8; width:min(94vw,430px); background:rgba(20,16,32,.94); border:2px solid #6b4fa1; border-radius:16px; padding:14px; display:none; }
+  #battle .top { display:flex; gap:12px; align-items:center; }
+  #mobCv { width:84px; height:84px; background:#241b3d; border-radius:12px; flex:none; }
+  #battle .mname { font-size:17px; font-weight:700; }
+  #battleLog { margin-top:9px; font-size:13px; line-height:1.5; min-height:38px; color:#e6dcff; }
+  #battle .btns { display:flex; gap:8px; margin-top:10px; }
+  #battle .btns button { flex:1; padding:11px 4px; border:none; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; color:#fff; }
+  #btnAtk { background:#c0453e; } #btnPot { background:#3e7dc0; } #btnFlee { background:#5a6478; }
+  #battle .btns button:active { transform:scale(.97); }
+  /* ---------- joystick ---------- */
+  #joy { position:absolute; right:18px; bottom:18px; z-index:6; width:118px; height:118px; border-radius:50%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.25); display:none; touch-action:none; }
+  #joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.35); transform:translate(-50%,-50%); }
+  #hint { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); z-index:4; font-size:12px; color:rgba(230,238,255,.65); display:none; text-align:center; width:100%; pointer-events:none; }
+  @media (pointer:coarse) { #hint { display:none !important; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="login">
+  <div class="card">
+    <h1>🐾 Làng Mèo Pixel</h1>
+    <p class="sub">Game pixel sinh hoạt — vào làng, gặp nhau, đánh quái cùng làng</p>
+    <div class="tabs">
+      <button id="tabLogin" class="on" type="button">Đăng nhập</button>
+      <button id="tabReg" type="button">Đăng ký mới</button>
+    </div>
+    <label>Tên đăng nhập</label>
+    <input id="inUser" autocomplete="username" placeholder="vd: meo_con_01">
+    <label>Mật khẩu</label>
+    <input id="inPass" type="password" autocomplete="current-password" placeholder="ít nhất 4 ký tự">
+    <div id="regExtra" style="display:none">
+      <label>Tên nhân vật trong làng</label>
+      <input id="inChar" maxlength="14" placeholder="vd: Mèo Mun">
+    </div>
+    <button id="authBtn" type="button">Vào làng</button>
+    <div id="authErr"></div>
+  </div>
+</div>
+
+<div id="hud">
+  <div><span class="nm" id="hName">?</span> <span class="lv" id="hLv">Lv.1</span></div>
+  <div class="bar"><div id="hpFill" style="width:100%"></div></div>
+  <div class="barTxt" id="hHp">HP 50/50</div>
+  <div class="bar"><div id="xpFill" style="width:0%"></div></div>
+  <div class="barTxt" id="hXp">XP 0/20</div>
+  <div class="row"><span>🪙 <span id="hGold">0</span></span><span>🧪 <span id="hPot">0</span></span><span>⚔️ <span id="hKill">0</span></span></div>
+</div>
+<div id="online">👥 <b id="onCount">0</b> người trong làng</div>
+
+<div id="chatBox">
+  <div id="chatLog"></div>
+  <input id="chatIn" maxlength="200" placeholder="Nhấn Enter để chat…">
+</div>
+
+<button id="shopBtn" type="button">🧪 Mua thuốc — 20 vàng</button>
+
+<div id="battle">
+  <div class="top">
+    <canvas id="mobCv" width="84" height="84"></canvas>
+    <div style="flex:1">
+      <div class="mname" id="bMobName">Quái</div>
+      <div class="bar"><div id="bMobHp" style="width:100%;background:#b45ce0"></div></div>
+      <div class="barTxt" id="bMobHpTxt">HP</div>
+      <div class="barTxt" id="bYouHp">HP của bạn</div>
+    </div>
+  </div>
+  <div id="battleLog"></div>
+  <div class="btns">
+    <button id="btnAtk" type="button">⚔️ Đánh</button>
+    <button id="btnPot" type="button">🧪 Thuốc</button>
+    <button id="btnFlee" type="button">🏃 Bỏ chạy</button>
+  </div>
+</div>
+
+<div id="joy"><div id="joyKnob"></div></div>
+<div id="hint">WASD / phím mũi tên để đi • Sang bãi quái phía đông để đánh quái • Enter để chat</div>
+
+<script>
+'use strict';
+const TILE = 32;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+let VW = 0, VH = 0;
+function resize() { VW = cv.width = innerWidth; VH = cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+// ---------- bản đồ tĩnh (trang trí + va chạm, giống nhau ở mọi máy) ----------
+const MAP = { w: 40, h: 30, fieldX: 25, shop: { x: 6, y: 9 }, spawn: { x: 6, y: 15 } };
+const HOUSES = [ {x:4,y:7,w:4,h:3}, {x:11,y:6,w:4,h:3}, {x:5,y:19,w:4,h:3}, {x:13,y:20,w:5,h:3}, {x:18,y:8,w:4,h:3} ];
+const POND = { x: 17, y: 15, w: 5, h: 3 };
+const TREES = [];
+(function genTrees() {
+  let s = 1234567;
+  const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < 60; i++) {
+    const x = 1 + Math.floor(rnd() * 22), y = 1 + Math.floor(rnd() * 28);
+    if (HOUSES.some(h => x >= h.x - 1 && x <= h.x + h.w && y >= h.y - 1 && y <= h.y + h.h)) continue;
+    if (x >= POND.x - 1 && x <= POND.x + POND.w && y >= POND.y - 1 && y <= POND.y + POND.h) continue;
+    if (Math.abs(x - MAP.spawn.x) < 3 && Math.abs(y - MAP.spawn.y) < 3) continue;
+    if (Math.abs(x - MAP.shop.x) < 2 && Math.abs(y - MAP.shop.y) < 2) continue;
+    TREES.push({ x, y });
+  }
+})();
+const blocked = new Set();
+for (const h of HOUSES) for (let x = h.x; x < h.x + h.w; x++) for (let y = h.y; y < h.y + h.h; y++) blocked.add(x + ',' + y);
+for (let x = POND.x; x < POND.x + POND.w; x++) for (let y = POND.y; y < POND.y + POND.h; y++) blocked.add(x + ',' + y);
+for (const t of TREES) blocked.add(t.x + ',' + t.y);
+function isBlocked(tx, ty) { return tx < 0 || ty < 0 || tx >= MAP.w || ty >= MAP.h || blocked.has(tx + ',' + ty); }
+
+// ---------- trạng thái ----------
+let ws = null, authed = false, mode = 'login';
+let you = null;                       // dữ liệu nhân vật của mình (từ server)
+let me = { x: MAP.spawn.x, y: MAP.spawn.y };  // vị trí của mình (ô, số thực)
+let others = [];                      // người chơi khác từ snapshot
+let mobs = [];                        // quái từ snapshot
+let battle = null;                    // {name, kind, hp, maxHp}
+const bubbles = new Map();            // tên -> {text, until}
+const keys = {};
+let joyVec = { x: 0, y: 0 };
+
+// ---------- mạng ----------
+function connect(cb) {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(proto + '//' + location.host + '/pixel-ws');
+  ws.onopen = cb;
+  ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
+  ws.onclose = () => { if (authed) addChat('', 'Mất kết nối với làng… tải lại trang để vào lại', true); };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+const $ = (id) => document.getElementById(id);
+function setTab(m) {
+  mode = m;
+  $('tabLogin').classList.toggle('on', m === 'login');
+  $('tabReg').classList.toggle('on', m === 'register');
+  $('regExtra').style.display = m === 'register' ? 'block' : 'none';
+  $('authBtn').textContent = m === 'register' ? 'Đăng ký & vào làng' : 'Vào làng';
+  $('authErr').textContent = '';
+}
+$('tabLogin').onclick = () => setTab('login');
+$('tabReg').onclick = () => setTab('register');
+$('authBtn').onclick = () => {
+  const user = $('inUser').value.trim(), pass = $('inPass').value;
+  if (!user || !pass) { $('authErr').textContent = 'Điền tên đăng nhập và mật khẩu'; return; }
+  $('authErr').textContent = 'Đang vào làng…';
+  connect(() => send({ t: mode, user, pass, charName: $('inChar').value }));
+};
+$('inPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('authBtn').click(); });
+
+function updateHud() {
+  if (!you) return;
+  $('hName').textContent = you.name;
+  $('hLv').textContent = 'Lv.' + you.level;
+  $('hpFill').style.width = Math.max(0, you.hp / you.maxHp * 100) + '%';
+  $('hHp').textContent = 'HP ' + you.hp + '/' + you.maxHp;
+  $('xpFill').style.width = Math.min(100, you.xp / you.xpNext * 100) + '%';
+  $('hXp').textContent = 'XP ' + you.xp + '/' + you.xpNext;
+  $('hGold').textContent = you.gold;
+  $('hPot').textContent = you.potions;
+  $('hKill').textContent = you.kills;
+  $('btnPot').textContent = '🧪 Thuốc (' + you.potions + ')';
+}
+function addChat(from, text, sys) {
+  const log = $('chatLog');
+  const div = document.createElement('div');
+  if (sys) { div.className = 'sys'; div.textContent = text; }
+  else { const b = document.createElement('span'); b.className = 'who'; b.textContent = from + ': '; div.appendChild(b); div.appendChild(document.createTextNode(text)); }
+  log.appendChild(div);
+  while (log.children.length > 30) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+  if (from) bubbles.set(from, { text, until: Date.now() + 4000 });
+}
+
+function onMsg(m) {
+  if (m.t === 'auth_err') { $('authErr').textContent = m.msg; return; }
+  if (m.t === 'kicked') { alert(m.msg); location.reload(); return; }
+  if (m.t === 'auth_ok') {
+    authed = true; you = m.you;
+    MAP.w = m.map.w; MAP.h = m.map.h; MAP.fieldX = m.map.fieldX; MAP.shop = m.map.shop; MAP.spawn = m.map.spawn;
+    $('login').style.display = 'none';
+    $('hud').style.display = 'block'; $('online').style.display = 'block'; $('chatBox').style.display = 'block';
+    if (matchMedia('(pointer:coarse)').matches) $('joy').style.display = 'block'; else $('hint').style.display = 'block';
+    updateHud();
+    addChat('', 'Chào mừng tới Làng Mèo Pixel! Đi sang bãi quái phía đông để đánh quái nhé 🐾', true);
+    return;
+  }
+  if (!authed) return;
+  if (m.t === 'state') {
+    others = m.players; mobs = m.mobs;
+    $('onCount').textContent = m.players.length;
+    const mine = m.players.find(p => p.name === you.name);
+    if (mine && Math.hypot(mine.x - me.x, mine.y - me.y) > 3) { me.x = mine.x; me.y = mine.y; } // bị dịch chuyển (hồi sinh)
+  }
+  else if (m.t === 'chat') addChat(m.from, m.text, false);
+  else if (m.t === 'sys') addChat('', m.msg, true);
+  else if (m.t === 'you') { you = m.you; updateHud(); }
+  else if (m.t === 'battle_start') {
+    battle = { name: m.mob.name, kind: m.mob.kind, hp: m.mob.hp, maxHp: m.mob.maxHp };
+    you = m.you; updateHud(); showBattle('Một ' + m.mob.name + ' hoang dã xuất hiện!');
+  }
+  else if (m.t === 'battle') {
+    if (battle) battle.hp = m.mhp;
+    you.hp = m.php; updateHud(); showBattle(m.log.join('\n'));
+  }
+  else if (m.t === 'battle_end') {
+    you = m.you; updateHud();
+    addChat('', (m.result === 'win' ? '🏆 ' : m.result === 'lose' ? '💫 ' : '🏃 ') + m.msg, true);
+    battle = null; $('battle').style.display = 'none';
+  }
+}
+function showBattle(text) {
+  $('battle').style.display = 'block';
+  $('bMobName').textContent = battle.name;
+  $('bMobHp').style.width = Math.max(0, battle.hp / battle.maxHp * 100) + '%';
+  $('bMobHpTxt').textContent = 'HP quái ' + Math.max(0, battle.hp) + '/' + battle.maxHp;
+  $('bYouHp').textContent = 'HP của bạn: ' + you.hp + '/' + you.maxHp;
+  $('battleLog').textContent = text;
+  drawMobSprite($('mobCv').getContext('2d'), battle.kind, 42, 46, 30);
+}
+$('btnAtk').onclick = () => send({ t: 'attack' });
+$('btnPot').onclick = () => send({ t: 'potion' });
+$('btnFlee').onclick = () => send({ t: 'flee' });
+$('shopBtn').onclick = () => send({ t: 'buy_potion' });
+$('chatIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({ t: 'chat', text: e.target.value }); e.target.value = ''; e.target.blur(); }
+  e.stopPropagation();
+});
+
+// ---------- điều khiển ----------
+addEventListener('keydown', (e) => { if (e.target.tagName !== 'INPUT') keys[e.key.toLowerCase()] = true; });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+document.addEventListener('keydown', (e) => {
+  if (authed && document.activeElement !== $('chatIn') && e.key === 'Enter') { e.preventDefault(); $('chatIn').focus(); }
+});
+const joy = $('joy'), knob = $('joyKnob');
+let joyId = null;
+function joySet(dx, dy) {
+  const max = 34, d = Math.hypot(dx, dy) || 1, c = Math.min(d, max);
+  knob.style.transform = 'translate(calc(-50% + ' + (dx / d * c) + 'px), calc(-50% + ' + (dy / d * c) + 'px))';
+  joyVec = d > 6 ? { x: dx / d * Math.min(1, d / max), y: dy / d * Math.min(1, d / max) } : { x: 0, y: 0 };
+}
+joy.addEventListener('touchstart', (e) => { joyId = e.changedTouches[0].identifier; }, { passive: true });
+addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) if (t.identifier === joyId) {
+    const r = joy.getBoundingClientRect();
+    joySet(t.clientX - (r.left + r.width / 2), t.clientY - (r.top + r.height / 2));
+  }
+}, { passive: true });
+addEventListener('touchend', (e) => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; joyVec = { x: 0, y: 0 }; knob.style.transform = 'translate(-50%,-50%)'; } });
+
+let lastSend = 0, lastT = performance.now();
+function step(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (authed && !battle) {
+    let vx = 0, vy = 0;
+    if (keys['w'] || keys['arrowup']) vy -= 1;
+    if (keys['s'] || keys['arrowdown']) vy += 1;
+    if (keys['a'] || keys['arrowleft']) vx -= 1;
+    if (keys['d'] || keys['arrowright']) vx += 1;
+    vx += joyVec.x; vy += joyVec.y;
+    const len = Math.hypot(vx, vy);
+    if (len > 0.01) {
+      vx /= Math.max(1, len); vy /= Math.max(1, len);
+      const sp = 4.4 * dt;
+      const nx = me.x + vx * sp, ny = me.y + vy * sp;
+      if (!isBlocked(Math.floor(nx), Math.floor(me.y))) me.x = nx;
+      if (!isBlocked(Math.floor(me.x), Math.floor(ny))) me.y = ny;
+      me.x = Math.max(0.5, Math.min(MAP.w - 0.5, me.x));
+      me.y = Math.max(0.5, Math.min(MAP.h - 0.5, me.y));
+      if (now - lastSend > 80) { send({ t: 'move', x: +me.x.toFixed(2), y: +me.y.toFixed(2) }); lastSend = now; }
+    }
+    $('shopBtn').style.display = Math.hypot(me.x - MAP.shop.x, me.y - MAP.shop.y) <= 2.2 ? 'block' : 'none';
+  }
+  draw(now);
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+
+// ---------- vẽ ----------
+const PALETTE = ['#e5534b', '#4c7dd9', '#57a773', '#b7791f', '#b45ce0', '#3ea6a0', '#d96aa0', '#7a8ba0'];
+function colorOf(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+function draw(now) {
+  ctx.fillStyle = '#22304d'; ctx.fillRect(0, 0, VW, VH);
+  if (!authed) return;
+  const camX = Math.max(0, Math.min(MAP.w * TILE - VW, me.x * TILE - VW / 2));
+  const camY = Math.max(0, Math.min(MAP.h * TILE - VH, me.y * TILE - VH / 2));
+  const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+  const x1 = Math.min(MAP.w - 1, x0 + Math.ceil(VW / TILE) + 1), y1 = Math.min(MAP.h - 1, y0 + Math.ceil(VH / TILE) + 1);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const px = tx * TILE - camX, py = ty * TILE - camY;
+    const field = tx >= MAP.fieldX;
+    ctx.fillStyle = field ? ((tx + ty) % 2 ? '#5d6b35' : '#556331') : ((tx + ty) % 2 ? '#79a84e' : '#71a047');
+    ctx.fillRect(px, py, TILE, TILE);
+    if (!field && (tx * 7 + ty * 13) % 11 === 0) { ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(px + 6 + (tx % 5) * 4, py + 8 + (ty % 4) * 5, 3, 3); }
+    if (field && (tx * 5 + ty * 7) % 9 === 0) { ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(px + 9, py + 12, 4, 3); }
+  }
+  // đường làng
+  ctx.fillStyle = '#c2a878';
+  ctx.fillRect(0, 15 * TILE - camY, MAP.fieldX * TILE - camX, TILE);
+  ctx.fillRect(6 * TILE - camX, 0, TILE, MAP.h * TILE - camY);
+  // hồ
+  ctx.fillStyle = '#3e7dc0';
+  ctx.fillRect(POND.x * TILE - camX, POND.y * TILE - camY, POND.w * TILE, POND.h * TILE);
+  ctx.fillStyle = 'rgba(255,255,255,.25)';
+  ctx.fillRect(POND.x * TILE - camX + 10, POND.y * TILE - camY + 12, 26, 4);
+  ctx.fillRect(POND.x * TILE - camX + 50, POND.y * TILE - camY + 40, 20, 4);
+  // nhà
+  for (const h of HOUSES) {
+    const px = h.x * TILE - camX, py = h.y * TILE - camY;
+    ctx.fillStyle = '#8a6844'; ctx.fillRect(px, py + 14, h.w * TILE, h.h * TILE - 14);
+    ctx.fillStyle = '#b0453e'; ctx.beginPath(); ctx.moveTo(px - 4, py + 16); ctx.lineTo(px + h.w * TILE / 2, py - 12); ctx.lineTo(px + h.w * TILE + 4, py + 16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5d422a'; ctx.fillRect(px + h.w * TILE / 2 - 9, py + h.h * TILE - 30, 18, 30);
+    ctx.fillStyle = '#ffd76a'; ctx.fillRect(px + 10, py + 30, 14, 12); ctx.fillRect(px + h.w * TILE - 24, py + 30, 14, 12);
+  }
+  // biển cửa hàng
+  const sx = MAP.shop.x * TILE - camX, sy = MAP.shop.y * TILE - camY;
+  ctx.fillStyle = '#5d422a'; ctx.fillRect(sx - 3, sy - 26, 6, 26);
+  ctx.fillStyle = '#b7791f'; ctx.fillRect(sx - 30, sy - 46, 60, 22);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('SHOP 🧪', sx, sy - 31);
+  // cây
+  for (const t of TREES) {
+    const px = t.x * TILE - camX + 16, py = t.y * TILE - camY + 16;
+    ctx.fillStyle = '#5d422a'; ctx.fillRect(px - 3, py + 2, 6, 12);
+    ctx.fillStyle = '#3e7d3a'; ctx.beginPath(); ctx.arc(px, py - 6, 13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#4c9448'; ctx.beginPath(); ctx.arc(px - 5, py - 10, 8, 0, 7); ctx.fill();
+  }
+  // quái
+  for (const m of mobs) drawMobSprite(ctx, m.kind, m.x * TILE - camX, m.y * TILE - camY + Math.sin(now / 300 + m.id) * 2, 15);
+  // người chơi (vẽ mình từ vị trí local, người khác từ snapshot)
+  const drawList = others.filter(p => p.name !== you.name).map(p => ({ ...p, mine: false }));
+  drawList.push({ name: you.name, level: you.level, x: me.x, y: me.y, hp: you.hp, maxHp: you.maxHp, mine: true });
+  drawList.sort((a, b) => a.y - b.y);
+  for (const p of drawList) drawPlayer(p, camX, camY, now);
+}
+function drawPlayer(p, camX, camY, now) {
+  const px = p.x * TILE - camX, py = p.y * TILE - camY + Math.sin(now / 220 + p.x) * 1.2;
+  const col = colorOf(p.name);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py + 13, 10, 4, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = col; ctx.fillRect(px - 8, py - 2, 16, 14);            // thân
+  ctx.fillStyle = '#ffd9b3'; ctx.beginPath(); ctx.arc(px, py - 10, 9, 0, 7); ctx.fill(); // mặt
+  ctx.fillStyle = col;                                                    // tai mèo
+  ctx.beginPath(); ctx.moveTo(px - 9, py - 14); ctx.lineTo(px - 5, py - 22); ctx.lineTo(px - 2, py - 14); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(px + 9, py - 14); ctx.lineTo(px + 5, py - 22); ctx.lineTo(px + 2, py - 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#222'; ctx.fillRect(px - 5, py - 11, 3, 4); ctx.fillRect(px + 2, py - 11, 3, 4); // mắt
+  ctx.fillStyle = '#c96a6a'; ctx.fillRect(px - 1, py - 5, 3, 2);          // miệng
+  // tên + máu
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; const label = p.name + ' Lv.' + p.level;
+  const w = ctx.measureText(label).width + 8;
+  ctx.fillRect(px - w / 2, py - 40, w, 14);
+  ctx.fillStyle = p.mine ? '#ffd76a' : '#fff'; ctx.fillText(label, px, py - 29);
+  ctx.fillStyle = '#0d1322'; ctx.fillRect(px - 12, py - 25, 24, 4);
+  ctx.fillStyle = '#e5534b'; ctx.fillRect(px - 12, py - 25, 24 * Math.max(0, p.hp / p.maxHp), 4);
+  const bub = bubbles.get(p.name);
+  if (bub && bub.until > Date.now()) {
+    ctx.font = '12px sans-serif';
+    const bw = Math.min(180, ctx.measureText(bub.text).width + 14);
+    ctx.fillStyle = 'rgba(255,255,255,.95)';
+    ctx.beginPath(); ctx.roundRect(px - bw / 2, py - 66, bw, 20, 8); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.fillText(bub.text.slice(0, 30), px, py - 52);
+  }
+}
+function drawMobSprite(c, kind, cx, cy, s) {
+  c.save(); c.translate(cx, cy);
+  if (kind === 'slime') {
+    c.fillStyle = '#58c96b'; c.beginPath(); c.arc(0, 2, s, Math.PI, 0); c.fill(); c.fillRect(-s, 2, s * 2, s * 0.4);
+    c.fillStyle = '#1d4023'; c.fillRect(-s * 0.45, -s * 0.25, s * 0.22, s * 0.34); c.fillRect(s * 0.25, -s * 0.25, s * 0.22, s * 0.34);
+    c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(-s * 0.4, -s * 0.45, s * 0.2, 0, 7); c.fill();
+  } else if (kind === 'mushroom') {
+    c.fillStyle = '#e8dcc3'; c.fillRect(-s * 0.3, -s * 0.1, s * 0.6, s * 0.7);
+    c.fillStyle = '#c0453e'; c.beginPath(); c.arc(0, -s * 0.1, s * 0.95, Math.PI, 0); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-s * 0.4, -s * 0.45, s * 0.16, 0, 7); c.arc(s * 0.35, -s * 0.6, s * 0.13, 0, 7); c.fill();
+    c.fillStyle = '#333'; c.fillRect(-s * 0.3, s * 0.15, s * 0.18, s * 0.24); c.fillRect(s * 0.14, s * 0.15, s * 0.18, s * 0.24);
+  } else { // wolf
+    c.fillStyle = '#8a93a5'; c.fillRect(-s * 0.9, -s * 0.2, s * 1.5, s * 0.62);
+    c.beginPath(); c.arc(s * 0.75, -s * 0.35, s * 0.48, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(s * 0.45, -s * 0.7); c.lineTo(s * 0.55, -s * 1.05); c.lineTo(s * 0.7, -s * 0.72); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(s * 0.85, -s * 0.72); c.lineTo(s * 1.0, -s * 1.05); c.lineTo(s * 1.08, -s * 0.68); c.closePath(); c.fill();
+    c.fillStyle = '#333'; c.fillRect(s * 0.82, -s * 0.42, s * 0.16, s * 0.2);
+    c.fillStyle = '#6d7688'; c.fillRect(-s * 1.15, -s * 0.45, s * 0.35, s * 0.18);
+    c.fillStyle = '#78818f'; c.fillRect(-s * 0.7, s * 0.42, s * 0.18, s * 0.4); c.fillRect(s * 0.35, s * 0.42, s * 0.18, s * 0.4);
+  }
+  c.restore();
+}
+</script>
+</body>
+</html>

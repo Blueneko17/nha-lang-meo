@@ -64,13 +64,18 @@ function sanitizeAppearance(raw) {
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 
+// --- Làng Mèo Pixel (game pixel độc lập, ghép 2026-11-30): trang tĩnh ở /pixel ---
+app.use('/pixel', express.static(path.join(__dirname, 'pixel-public')));
+const { createPixelWss } = require('./pixel-server');
+const pixelWss = createPixelWss();
+
 // Kiểm tra sức khỏe — Render dùng đường này (healthCheckPath trong render.yaml)
 app.get('/healthz', (req, res) => {
   res.json({ ok: true, house: HOUSE_NAME, users: house.size, cap: ROOM_CAP });
 });
 
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+const wss = new WebSocket.Server({ noServer: true });
 
 /**
  * house: Map<ws, user> — phòng toàn cục duy nhất
@@ -319,6 +324,15 @@ const heartbeat = setInterval(() => {
   }
 }, 30000);
 wss.on('close', () => clearInterval(heartbeat));
+
+// Điều phối upgrade: /pixel-ws -> game pixel, còn lại -> nhà (như cũ)
+server.on('upgrade', (req, socket, head) => {
+  if (req.url === '/pixel-ws') {
+    pixelWss.handleUpgrade(req, socket, head, (ws) => pixelWss.emit('connection', ws, req));
+  } else {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  }
+});
 
 server.listen(PORT, () => {
   console.log(`[${HOUSE_NAME}] http://localhost:${PORT}  (ROOM_CAP=${ROOM_CAP}, 1 nhà chung duy nhất)`);
