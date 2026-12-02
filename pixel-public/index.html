@@ -76,6 +76,8 @@
   .sell { background:#ffb300; border:none; border-radius:9px; padding:7px 10px; font-weight:800; cursor:pointer; color:#3e2723; flex-shrink:0; }
   .mobcard { text-align:center; padding:8px 0 2px; }
   .mobcard .face { font-size:74px; line-height:1.1; }
+  .mobcard .face img { width:96px; height:96px; image-rendering:pixelated; }
+  .credit { margin-top:16px; font-size:11px; opacity:.55; text-align:center; max-width:92vw; }
   .mobcard .mname { font-size:19px; font-weight:800; }
   .kind { font-size:11px; font-weight:800; border-radius:6px; padding:2px 7px; vertical-align:middle; margin-left:6px; }
   .k-normal{background:#546e7a}.k-elite{background:#7e57c2}.k-miniboss{background:#ef6c00}.k-boss{background:#c62828}
@@ -124,6 +126,7 @@
       <div class="ds">Roll tộc, xuống tháp 10 tầng săn đồ theo bậc như game chữ — đi tiếp hay về làng giữ đồ là do bạn.</div>
     </div>
   </div>
+  <div class="credit">Character Sprites: Pixel Fantasy Character Sprites Pack by Laphkal</div>
   <button class="btn ghost" id="btnLogout" style="width:min(92vw,220px)">Đăng xuất</button>
 </section>
 
@@ -194,7 +197,7 @@
     <header><span id="dTitle">🏯 Tháp — Tầng 1</span></header>
     <div class="body">
       <div class="mobcard">
-        <div class="face" id="mFace">👾</div>
+        <div class="face" id="mFace"><img id="mSprite" alt="" style="display:none"><span id="mEmoji">👾</span></div>
         <div class="mname"><span id="mName">Quái</span><span class="kind k-normal" id="mKind">thường</span></div>
         <div class="bar mhp"><i id="mHpBar" style="width:100%"></i><span id="mHpTxt"></span></div>
         <div style="font-size:12.5px;opacity:.85" id="mInfo"></div>
@@ -223,6 +226,19 @@ const NPC_PRICE = {1:10, 2:30, 3:90, 4:270, 5:810, 6:2430, 7:7290};
 const SELL_MOD = { nguoi: 25, goblin: -50 };
 const KIND_VI = { normal: 'thường', elite: 'tinh anh', miniboss: 'trùm phụ', boss: 'BOSS' };
 const KIND_FACE = { normal: '👾', elite: '👹', miniboss: '🧌', boss: '🐲' };
+function mobSpriteFor(mob) {
+  if (mob.kind === 'boss') return null;
+  if (mob.kind === 'miniboss') return 'orc';
+  const n = (mob.name || '').toLowerCase();
+  if (/xương|tử thần|bóng ma|oán linh/.test(n)) return 'skeleton';
+  if (/golem|tượng đá|kỵ sĩ|vệ binh|sát thủ|phù thủy|quỷ gọi|quỷ hút|hydra|rồng con|mắt bão/.test(n)) return 'orc';
+  return 'goblin';
+}
+function setMobFace(mob) {
+  const sp = mobSpriteFor(mob), img = $('mSprite'), em = $('mEmoji');
+  if (sp && typeof MOB_URLS !== 'undefined' && MOB_URLS[sp]) { img.src = MOB_URLS[sp].src; img.style.display = 'inline-block'; em.style.display = 'none'; }
+  else { img.style.display = 'none'; em.style.display = ''; em.textContent = KIND_FACE[mob.kind]; }
+}
 const DIFF_VI = { easy: '🟢 Dễ', hard: '🟠 Khó', nightmare: '🔴 Ác mộng', hell: '👹 Địa ngục' };
 let ws = null, me = null, myou = null, MAP = null, inRun = false, curDiff = 'easy';
 let mobNow = null, myMaxHp = 1;
@@ -378,6 +394,70 @@ function drawHouse(x, y, roof, label) {
   ctx.fillStyle = '#fff9c4'; ctx.fillRect(x + 7, y + 20, 6, 6); ctx.fillRect(x + TILE - 13, y + 20, 6, 6);
   if (label) { ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x + TILE / 2, y + TILE + 12); }
 }
+/* ----- sprite nhân vật 64px (bộ Laphkal) + ô thay bằng tranh người chơi gửi ----- */
+const HERO_SKINS = ['knight','archer','mage','rogue','cleric','guard','merchant','villager_man','villager_woman'];
+const ROW_OF = { down: 0, left: 1, right: 2, up: 3 };
+const sheetImgs = {};
+const MOB_URLS = {};
+function loadB64Image(path, store, key) {
+  fetch(path).then(r => r.text()).then(b64 => {
+    const bin = atob(b64.replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const im = new Image();
+    im.onload = () => { store[key] = im; };
+    im.src = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+  }).catch(() => {});
+}
+for (const sk of HERO_SKINS) loadB64Image('sprites/' + sk + '_sheet.b64', sheetImgs, sk);
+for (const mk of ['goblin','orc','skeleton']) loadB64Image('sprites/mob_' + mk + '.b64', MOB_URLS, mk);
+let CUSTOM_ART = {};
+fetch('sprites/manifest.json').then(r => r.json()).then(j => { if (j && typeof j === 'object') CUSTOM_ART = j; }).catch(() => {});
+const customImgs = {};
+function hashName(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+const animOf = new Map();
+function drawPlayer(px, py, p, isMe, t) {
+  let a = animOf.get(p.name);
+  if (!a) { a = { x: p.x, y: p.y, dir: 'down', last: 0 }; animOf.set(p.name, a); }
+  const dx = p.x - a.x, dy = p.y - a.y;
+  if (Math.abs(dx) + Math.abs(dy) > 0.002) {
+    a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    a.x = p.x; a.y = p.y; a.last = t;
+  }
+  const moving = t - a.last < 220;
+  const frame = moving ? Math.floor(t / 130) % 4 : 0;
+  ctx.imageSmoothingEnabled = false;
+  let drew = false;
+  const url = CUSTOM_ART[p.name];
+  if (url) {
+    let im = customImgs[p.name];
+    if (!im) { im = new Image(); im.src = url; customImgs[p.name] = im; }
+    if (im.complete && im.naturalWidth) {
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py + 13, 11, 4, 0, 0, 7); ctx.fill();
+      const h = 56, w = h * im.naturalWidth / im.naturalHeight;
+      ctx.drawImage(im, px - w / 2, py + 12 - h, w, h); drew = true;
+    }
+  } else {
+    const im = sheetImgs[HERO_SKINS[hashName(p.name) % HERO_SKINS.length]];
+    if (im && im.complete && im.naturalWidth) {
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py + 13, 11, 4, 0, 0, 7); ctx.fill();
+      ctx.drawImage(im, frame * 64, ROW_OF[a.dir] * 64, 64, 64, px - 26, py - 40, 52, 52); drew = true;
+    }
+  }
+  if (!drew) { drawCat(px, py, p.name, p.raceEmoji, isMe, t); return; }
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.strokeText(p.name, px, py - 46); ctx.fillStyle = isMe ? '#ffd54f' : '#fff'; ctx.fillText(p.name, px, py - 46);
+  const hw = ctx.measureText(p.name).width / 2;
+  ctx.font = '11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(p.raceEmoji || '', px + hw + 3, py - 46);
+  const bub = bubbles.get(p.name);
+  if (bub && Date.now() - bub.at < 4500) {
+    ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    const w = Math.min(190, ctx.measureText(bub.text).width + 16);
+    ctx.fillStyle = 'rgba(255,255,255,.94)'; roundRect(px - w / 2, py - 84, w, 24, 9); ctx.fill();
+    ctx.fillStyle = '#263238'; ctx.fillText(bub.text.slice(0, 34), px, py - 68);
+  }
+}
 function drawCat(px, py, name, emoji, isMe, t) {
   const bob = Math.sin(t / 280 + px) * 1.6;
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py + 13, 11, 4, 0, 0, 7); ctx.fill();
@@ -445,7 +525,7 @@ function render(t) {
   for (const p of ents) {
     const isMe = p.name === me.name;
     const px = p.x * TILE - camX, py = p.y * TILE - camY;
-    drawCat(px, py, p.name, p.raceEmoji, isMe, t);
+    drawPlayer(px, py, p, isMe, t);
     if (p.inRun) { ctx.font = '10px sans-serif'; ctx.fillStyle = '#ce93d8'; ctx.textAlign = 'center'; ctx.fillText('⚔️ trong tháp', px, py + 30); }
   }
   // gợi ý ngữ cảnh
@@ -511,7 +591,7 @@ function onFightStart(m) {
   $('dTitle').textContent = '🏯 Tháp ' + DIFF_VI[curDiff] + ' — Tầng ' + m.floor + ' · Trận ' + (m.fight + 1) + '/4';
   $('mName').textContent = m.mob.name;
   const k = $('mKind'); k.textContent = KIND_VI[m.mob.kind]; k.className = 'kind k-' + m.mob.kind;
-  $('mFace').textContent = KIND_FACE[m.mob.kind];
+  setMobFace(m.mob);
   $('mInfo').textContent = 'SPD ' + m.mob.spd + ' · bạn SPD ' + (myou ? myou.spd : '?');
   $('fightBtns').style.display = 'flex'; $('choiceBtns').style.display = 'none';
   $('btnPotion').textContent = '🧪 Thuốc (' + (myou ? myou.potions : 0) + ')';
