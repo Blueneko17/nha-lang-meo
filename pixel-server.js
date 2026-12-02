@@ -499,54 +499,76 @@ function battleRound(p, act) {
   M.lastAct = now;
   const st = statsOf(p.ch), P = st.P;
   const log = [];
+  const events = [];
   M.battle.round += 1;
   if (act === 'potion') {
-    if (p.ch.potions <= 0) { send(wsOf(p), { t: 'fight', php: M.hp, mhp: run.mob.hp, log: ['Hết thuốc rồi!'], party: runSnapshot(run), youAlive: M.alive }); return; }
+    if (p.ch.potions <= 0) { send(wsOf(p), { t: 'fight', php: M.hp, mhp: run.mob.hp, log: ['Hết thuốc rồi!'], party: runSnapshot(run), youAlive: M.alive, events: [] }); return; }
     p.ch.potions -= 1;
     const heal = Math.round(st.maxHp * POTION_HEAL);
     M.hp = Math.min(st.maxHp, M.hp + heal);
     log.push('🧪 ' + M.name + ' uống thuốc, hồi ' + heal + ' HP');
+    events.push({ a: M.name, t: M.name, heal, hp: M.hp });
+    const ph0 = M.hp;
     mobHit(run, M, log);
+    if (M.hp < ph0) events.push({ a: 'mob', t: M.name, dmg: ph0 - M.hp, hp: M.hp });
+    run.lastEvents = events;
     return finishRound(run, M, log);
   }
   const hibernating = P.hibernate && M.hp <= st.maxHp / 2;
   const { spd } = battleState(M, run);
   const playerFirst = spd >= run.mob.spd;
+  const doPlayerHit = () => {
+    const mh0 = run.mob.hp;
+    const hit = playerHit(run, M, log);
+    if (hit && run.mob.hp < mh0) events.push({ a: M.name, t: 'mob', dmg: mh0 - run.mob.hp, hp: run.mob.hp, crit: log.some(l => l.includes('CHÍ MẠNG') && l.includes(M.name)) });
+    else if (!hit) events.push({ a: M.name, t: 'mob', miss: true });
+  };
+  const doMobHit = () => {
+    const ph0 = M.hp;
+    mobHit(run, M, log);
+    if (M.hp < ph0) events.push({ a: 'mob', t: M.name, dmg: ph0 - M.hp, hp: M.hp });
+  };
   if (hibernating) {
     M.hp = Math.min(st.maxHp, M.hp + 50);
     log.push('🐻 ' + M.name + ' ngủ đông: hồi 50 HP, không tấn công vòng này');
-    mobHit(run, M, log);
+    events.push({ a: M.name, t: M.name, heal: 50, hp: M.hp });
+    doMobHit();
   } else if (playerFirst) {
-    playerHit(run, M, log);
-    if (run.mob.hp > 0 && M.hp > 0) mobHit(run, M, log);
+    doPlayerHit();
+    if (run.mob.hp > 0 && M.hp > 0) doMobHit();
   } else {
-    mobHit(run, M, log);
-    if (M.hp > 0 && run.mob.hp > 0) playerHit(run, M, log);
+    doMobHit();
+    if (M.hp > 0 && run.mob.hp > 0) doPlayerHit();
   }
   if (M.battle.poisonLayers > 0 && run.mob.hp > 0) {
+    const mh0 = run.mob.hp;
     const tick = M.battle.poisonLayers * ((P.poison || {}).dmg || 5) * (run.mob.hp < run.mob.maxHp * 0.2 ? 1.4 : 1);
     run.mob.hp -= Math.round(tick);
     log.push('☠️ Độc gây ' + Math.round(tick) + ' dame');
+    if (run.mob.hp < mh0) events.push({ a: 'poison', t: 'mob', dmg: mh0 - run.mob.hp, hp: run.mob.hp });
     if (--M.battle.poisonRounds <= 0) M.battle.poisonLayers = 0;
   }
   if (P.regen && M.hp > 0) M.hp = Math.min(st.maxHp, M.hp + P.regen);
   if (P.song) {
     const songs = [['atk', 3, 'tăng 3 ATK'], ['spd', 1, 'tăng 1 SPD'], ['taken', 1, 'giảm 1 dame nhận vào']];
-    const s = songs[Math.floor(Math.random() * songs.length)];
-    M.battle.song[s[0]] += s[1];
-    log.push('🎵 ' + M.name + ' ngân ca: ' + s[2] + ' (cộng dồn)');
+    const sg = songs[Math.floor(Math.random() * songs.length)];
+    M.battle.song[sg[0]] += sg[1];
+    log.push('🎵 ' + M.name + ' ngân ca: ' + sg[2] + ' (cộng dồn)');
   }
   if (P.roundBonus && run.mob.hp > 0 && Math.random() * 100 < P.roundBonus.pct + (P.luck || 0)) {
+    const mh0 = run.mob.hp;
     run.mob.hp -= P.roundBonus.dmg;
     log.push('💀 Bộ xương của ' + M.name + ' phụ đòn: ' + P.roundBonus.dmg + ' dame');
+    if (run.mob.hp < mh0) events.push({ a: M.name, t: 'mob', dmg: mh0 - run.mob.hp, hp: run.mob.hp });
   }
+  run.lastEvents = events;
   finishRound(run, M, log);
 }
 function sendFightState(run, log) {
   const snap = runSnapshot(run);
   for (const M of run.members.values()) {
     if (!M.p) continue;
-    send(wsOf(M.p), { t: 'fight', php: M.hp, mhp: Math.max(0, run.mob.hp), log, party: snap, youAlive: M.alive });
+    send(wsOf(M.p), { t: 'fight', php: M.hp, mhp: Math.max(0, run.mob.hp), log, party: snap, youAlive: M.alive, events: run.lastEvents || [] });
   }
 }
 function finishRound(run, M, log) {
@@ -614,7 +636,7 @@ function winFight(run, killer, log) {
     const st = statsOf(M.p.ch);
     send(wsOf(M.p), { t: 'fight_won', php: M.hp, maxHp: st.maxHp, gold: M.lastGold, drops: M.lastDrops.map(itemPayload).filter(Boolean),
                       lootGold: M.lootGold, lootItems: M.lootItems.map(itemPayload).filter(Boolean),
-                      floor: run.floor, fight: run.fight, bossClear: isBoss, log, party: snap, isLeader: run.leaderUser === M.user, you: charPayload(M.p.ch) });
+                      floor: run.floor, fight: run.fight, bossClear: isBoss, log, party: snap, isLeader: run.leaderUser === M.user, events: run.lastEvents || [], you: charPayload(M.p.ch) });
   }
   saveDb();
   if (run.choiceTimer) clearTimeout(run.choiceTimer);
